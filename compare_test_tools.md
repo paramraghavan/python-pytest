@@ -38,7 +38,7 @@ def addressbook(tmpdir):
 @pytest.fixture
 def s3():
     """Pytest fixture to perform s3 action onto fake moto AWS account"""
-    with mock_s3():
+    with mock_aws():
         s3 = boto3.client("s3")
         yield s3
 ```
@@ -79,28 +79,28 @@ Mocks entire AWS services in-memory without making actual AWS API calls.
 
 ```python
 # conftest.py
-from moto import mock_s3, mock_batch, mock_dynamodb2
+from moto import mock_aws
 import boto3
 
 @pytest.fixture
 def s3():
     """Full S3 mocking"""
-    with mock_s3():
+    with mock_aws():
         s3 = boto3.client("s3")
         yield s3
 
 @pytest.fixture
 def dynamodb():
     """Full DynamoDB mocking"""
-    with mock_dynamodb2():
+    with mock_aws():
         dynamodb = boto3.resource("dynamodb", region_name='us-east-1')
         yield dynamodb
 
 @pytest.fixture
 def batch():
     """Full Batch mocking"""
-    with mock_batch():
-        batch = boto3.client("batch")
+    with mock_aws():
+        batch = boto3.client("batch", region_name="us-east-1")
         yield batch
 ```
 
@@ -175,7 +175,6 @@ import boto3
 
 @pytest.fixture()
 def batch_stub(batch):
-    boto3.setup_default_session(region_name="us-east-1")
     with Stubber(batch) as stubber:
         yield stubber
         stubber.assert_no_pending_responses()
@@ -184,53 +183,23 @@ def batch_stub(batch):
 ### Testing with Error Scenarios
 
 ```python
-# test_check_batchjob_status.py
-import pytest
-from botocore.stub import Stubber
+# test_describe_batch_jobs.py
+from utils.boto3_utils import describe_batch_jobs
 
-@pytest.fixture
-def local_batch_stub(mocker, batch, batch_stub):
-    with mocker.patch("aws.check_batchjob_status.lambda_function.get_batch", return_value=batch):
-        yield batch_stub
+def test_busy_twice_then_succeeds(batch, batch_stub):
+    """Two errors, then success"""
+    batch_stub.add_client_error("describe_jobs", service_error_code="ThrottlingException")
+    batch_stub.add_client_error("describe_jobs", service_error_code="TooManyRequestsException")
+    batch_stub.add_response("describe_jobs", {
+        "jobs": [{
+            "jobName": "job_name", "jobId": "123", "jobQueue": "job_queue",
+            "jobDefinition": "job_definition", "startedAt": 123, "status": "SUCCEEDED",
+        }]
+    })
 
-def test_lambda_handler(local_batch_stub):
-    """Test retry logic with stubbed errors"""
-    input_event = {
-        "batchjobid": "x9e393xb-266f-43e6-9682-600283cedc91"
-    }
+    result = describe_batch_jobs(batch, "123", retries=3, backoff=0)
 
-    response = {
-        "jobs": [
-            {
-                "jobName": "job_name",
-                "jobId": "job_id",
-                "jobQueue": "job_queue",
-                "startedAt": 123,
-                "jobDefinition": "foobar",
-                "status": "",
-            }
-        ]
-    }
-
-    # Stub 2 errors (ThrottlingException, ServiceUnavailable), then success
-    for i in range(3):
-        if i == 2:
-            response_copy = copy.deepcopy(response)
-            response_copy["jobs"][0]["status"] = "SUCCEEDED"  # 3rd time success
-            local_batch_stub.add_response("describe_jobs", response_copy)
-        else:
-            # Stub specific error to test retry logic
-            local_batch_stub.add_client_error(
-                "describe_jobs",
-                service_error_code=retry_exception_list[i],
-                service_message='',
-                http_status_code=400
-            )
-
-    # Activate the stubber and execute code
-    with local_batch_stub:
-        actual_response = lambda_function.lambda_handler(input_event, "")
-        assert actual_response['batchJobStatus']['statusCode'] == 0
+    assert result["jobs"][0]["status"] == "SUCCEEDED"
 ```
 
 ### Key Methods
@@ -315,19 +284,17 @@ def test_etl_pipeline(s3, dynamodb):
 - Testing single function calls
 
 ```python
-def test_batch_job_status_with_retries(local_batch_stub):
-    # Use stub for precise error control
-    local_batch_stub.add_client_error('describe_jobs',
-                                      service_error_code='ThrottlingException')
-    local_batch_stub.add_client_error('describe_jobs',
-                                      service_error_code='ServiceUnavailable')
-    local_batch_stub.add_response('describe_jobs',
-                                 {'jobs': [{'status': 'SUCCEEDED'}]})
+def test_batch_job_status_with_retries(batch, batch_stub):
+    # Use stub for precise error control: two errors, then success
+    batch_stub.add_client_error('describe_jobs',
+                                service_error_code='ThrottlingException')
+    batch_stub.add_client_error('describe_jobs',
+                                service_error_code='TooManyRequestsException')
+    batch_stub.add_response('describe_jobs', response)
 
-    with local_batch_stub:
-        # Your retry logic handles specific errors
-        response = lambda_handler(event, context)
-        assert response['status'] == 'success'
+    # Your retry logic handles specific errors
+    result = describe_batch_jobs(batch, '123', retries=3, backoff=0)
+    assert result['jobs'][0]['status'] == 'SUCCEEDED'
 ```
 
 ### Use pytest alone if:
@@ -361,14 +328,14 @@ Your repository demonstrates **excellent practices**:
    # Reusable fixtures for all tests
    @pytest.fixture
    def s3():
-       with mock_s3():
+       with mock_aws():
            yield boto3.client("s3")
    ```
 
 2. **moto for full services**: Integration testing
    ```python
    # Use moto for complete service behavior
-   with mock_s3():
+   with mock_aws():
        s3 = boto3.client("s3")
    ```
 
@@ -381,10 +348,10 @@ Your repository demonstrates **excellent practices**:
 4. **Combining tools**: Using both moto and stub together
    ```python
    @pytest.fixture
-   def local_batch_stub(mocker, batch, batch_stub):
-       # Patch real batch client with stubbed version
-       with mocker.patch("module.get_batch", return_value=batch):
-           yield batch_stub
+   def batch_stub(batch):                 # batch is the moto client
+       with Stubber(batch) as stubber:    # the stub answers instead of moto
+           yield stubber
+           stubber.assert_no_pending_responses()
    ```
 
 ---

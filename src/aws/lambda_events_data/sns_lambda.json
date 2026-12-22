@@ -7,7 +7,7 @@
       'Sns': {
         'Type': 'Notification',
         'MessageId': 'a214a4ec-56d1-5ac8-82de-feacd0b8f24e',
-        'TopicArn': 'arn:aws:sns:us-east-1:687162148361:dispatch',
+        'TopicArn': 'arn:aws:sns:us-east-1:123456789012:dispatch',
         'Subject': 'AnnualSurveryDatasource File update.',
         'Message': 'Updated AnnualSurvery data source file.',
         'Timestamp': '2021-12-25T02:38:33.781Z',

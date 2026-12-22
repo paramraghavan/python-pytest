@@ -4,12 +4,9 @@ import os
 import ast
 import os
 
-if "PYTEST_CURRENT_TEST" in os.environ:
-# We are running under pytest, act accordingly...
-    from aws.utils import boto3_utils
-else:
-    # this is for the serverless deploy to work, serverless.yml has to be in asw and cannot be src folder with the current setup
-    from utils import boto3_utils
+# serverless deploys from src/aws, so utils is a top-level package there.
+# pytest.ini puts src/aws on the path, so the tests use the same import.
+from utils import boto3_utils
 
 
 def lambda_handler(event, context):

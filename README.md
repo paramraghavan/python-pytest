@@ -1,6 +1,6 @@
 python-pytest
 ---------------------------------------------------------------
-Python unit testing using - pytest, moto - mock_s3,mock_dynamodb etc, botocore.stub, pytest-spark - pyspark, sparksql. 
+Python unit testing using - pytest, moto - mock_aws, botocore.stub, pytest-spark - pyspark, sparksql. 
 When using pytest the test case will indicate that it needs some kind of resource or test fixture
 by specifying arguments to the test function. Pytest will then go and look for a function decorated
 with this **pytest.fixture decorator**, and it should have the same name as the resource the test is
@@ -45,7 +45,8 @@ conftest.py, contains our test fixtures for example, addressbook is a test fixtu
 meaning for pytest. By defining conftest.py in your root path, you will have pytest recognizing your 
 application modules without specifying PYTHONPATH. Any fixtures you put here in conftest will be available
 to all the test modules in this folder and subfolders, in our case everything under folder tests. Another 
-important file for pytest is this ini file kept in the root folder of the project. This contains project-wide
+important file for pytest is [pytest.ini](pytest.ini), kept in the root folder of the project. Its `pythonpath` setting lets
+the tests import the code in `src` and `src/aws`, and needs pytest 7 or later. This contains project-wide
 pytest configuration and we can change the behavior of the pytest test runner.
  
 The fixtures that you will define in conftest.py will be shared among all tests in your test suite. However,
@@ -71,11 +72,11 @@ In our py tests we check out the following in our code:
 
 ## Use Case 2, botocore.stub
 - here will be using pytest, botocore.stub
-lambda to check the batch job status, with 3 retry attempts with 10 second backoff interval. In the first two attempts
+[describe_batch_jobs](src/aws/utils/boto3_utils.py) checks the batch job status, with 3 retry attempts and a 10 second backoff interval. In the first two attempts
 boto3 batch job describe api throw exceptions and finally it succeeds in the last and the final attempt. For this use case
 we will be using botocore.stub.Stubber.  Note in the case of stubber the boto3 batch client handle is shared b/w the 
-tested module and the testing module. Also the fixture is not defined in conftest.py as this is one off and written directly
-with the [test module](tests/test_check_batchjob_status.py). In this use case i think botocore.stub is the only option and 
+tested module and the testing module. The `batch` and `batch_stub` fixtures are in [conftest.py](tests/conftest.py), and
+the tests are in this [test module](tests/test_describe_batch_jobs.py). In this use case i think botocore.stub is the only option and 
 this is only option I know as of now how to implement.
 - [Stubber, see client error](https://botocore.amazonaws.com/v1/documentation/api/latest/reference/stubber.html)
 

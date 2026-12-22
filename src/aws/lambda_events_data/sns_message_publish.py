@@ -3,7 +3,7 @@ import boto3
 
 message = 'Updated AnnualSurvery data source file.'
 client = boto3.client('sns')
-arn = 'arn:aws:sns:us-east-1:687162148361:dispatch'
+arn = 'arn:aws:sns:us-east-1:123456789012:dispatch'
 response = client.publish(
     TargetArn=arn,
     Message= message,
